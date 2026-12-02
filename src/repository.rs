@@ -1001,17 +1001,21 @@ mod tests {
         logger.init().unwrap();
         let mut installer =
             Installer::new(&database, &logger, PromptHandler::new(true, false, false));
-        installer.install(&archive).unwrap();
-        let existing = outside.path().join("existing.json");
-        let contents = br#"{"name":"existing","url":"https://example.com"}"#;
-        fs::write(&existing, contents).unwrap();
-        let repositories = RepositoryManager::new(root.path());
 
-        assert!(repositories.add("new", "https://example.com").is_err());
-        assert!(repositories.list().is_err());
-        assert!(repositories.remove("existing").is_err());
-        assert_eq!(fs::read(existing).unwrap(), contents);
-        assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 1);
+        let err = installer.install(&archive).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                crate::errors::ArkError::InvalidPackage(ref message)
+                    if message.contains("reserved database state")
+            ),
+            "unexpected error: {err:?}"
+        );
+
+        // The package must not have been installed and must not have modified the
+        // outside directory it tried to alias as repository state.
+        assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
+        assert!(!root.path().join("etc/arkpkg/repos.d").is_symlink());
     }
 
     #[cfg(unix)]
